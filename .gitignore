@@ -1,0 +1,7 @@
+venv/
+__pycache__/
+*.pyc
+backups/
+test-data/
+*.log
+config.json

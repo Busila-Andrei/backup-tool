@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Backup Manager</title>
+<style>
+  body { font-family: sans-serif; max-width: 800px; margin: 40px auto; background: #1a1a1a; color: #eee; }
+  h1, h2 { color: #5fb3a3; }
+  button { background: #5fb3a3; color: #111; border: none; padding: 8px 14px; border-radius: 4px; cursor: pointer; margin: 4px 0; }
+  button:hover { background: #4a9485; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid #333; }
+  .verified { color: #5fb3a3; }
+  .not-verified { color: #b35a5a; }
+  input { background: #222; color: #eee; border: 1px solid #444; padding: 6px; margin: 4px 0; width: 200px; }
+  .config-row { margin: 6px 0; }
+  #fileList { margin-top: 10px; padding-left: 0; }
+  #fileList li { list-style: none; padding: 4px 0; }
+</style>
+</head>
+<body>
+
+<h1>Backup Manager</h1>
+
+<h2>Configuration</h2>
+<div class="config-row">Source dir: <input id="sourceDir"></div>
+<div class="config-row">Backup dir: <input id="backupDir"></div>
+<div class="config-row">Keep last: <input id="keepLast" type="number"></div>
+<button onclick="saveConfig()">Save Config</button>
+
+<h2>Backups</h2>
+<button onclick="runBackup()">Run Backup Now</button>
+<table>
+  <thead>
+    <tr><th>Name</th><th>Size</th><th>Verified</th><th>Actions</th></tr>
+  </thead>
+  <tbody id="backupTable"></tbody>
+</table>
+
+<h2 id="filesHeader" style="display:none;">Files in selected backup</h2>
+<ul id="fileList"></ul>
+
+<script>
+async function loadConfig() {
+  const res = await fetch('/config');
+  const config = await res.json();
+  document.getElementById('sourceDir').value = config.source_dir;
+  document.getElementById('backupDir').value = config.backup_dir;
+  document.getElementById('keepLast').value = config.keep_last;
+}
+
+async function saveConfig() {
+  const body = {
+    source_dir: document.getElementById('sourceDir').value,
+    backup_dir: document.getElementById('backupDir').value,
+    keep_last: parseInt(document.getElementById('keepLast').value),
+  };
+  await fetch('/config', {
+    method: 'PUT',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(body),
+  });
+  alert('Config saved');
+}
+
+async function loadBackups() {
+  const res = await fetch('/backups');
+  const backups = await res.json();
+  const tbody = document.getElementById('backupTable');
+  tbody.innerHTML = '';
+
+  backups.forEach(b => {
+    const row = document.createElement('tr');
+    const sizeKb = (b.size_bytes / 1024).toFixed(1);
+    const verifiedClass = b.verified ? 'verified' : 'not-verified';
+    const verifiedText = b.verified ? 'OK' : 'FAILED';
+
+    row.innerHTML = `
+      <td>${b.name}</td>
+      <td>${sizeKb} KB</td>
+      <td class="${verifiedClass}">${verifiedText}</td>
+      <td>
+        <button onclick="viewFiles('${b.name}')">View Files</button>
+        <button onclick="restoreFull('${b.name}')">Restore All</button>
+      </td>
+    `;
+    tbody.appendChild(row);
+  });
+}
+
+async function runBackup() {
+  await fetch('/backups/run', { method: 'POST' });
+  loadBackups();
+}
+
+async function viewFiles(name) {
+  const res = await fetch(`/backups/${name}/files`);
+  const files = await res.json();
+  const list = document.getElementById('fileList');
+  const header = document.getElementById('filesHeader');
+
+  header.style.display = 'block';
+  header.textContent = `Files in ${name}`;
+  list.innerHTML = '';
+
+  files.forEach(f => {
+    const li = document.createElement('li');
+    li.innerHTML = `${f} <button onclick="restoreFile('${name}', '${f}')">Restore this file</button>`;
+    list.appendChild(li);
+  });
+}
+
+async function restoreFull(name) {
+  if (!confirm(`Restore ALL files from ${name}? This will overwrite the original folder.`)) return;
+  await fetch(`/backups/${name}/restore`, { method: 'POST' });
+  alert('Restore complete');
+}
+
+async function restoreFile(name, fileName) {
+  if (!confirm(`Restore "${fileName}" from ${name}? This will overwrite the existing file.`)) return;
+  await fetch(`/backups/${name}/restore-file`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ file_name: fileName }),
+  });
+  alert('File restored');
+}
+
+loadConfig();
+loadBackups();
+</script>
+
+</body>
+</html>

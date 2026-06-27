@@ -1,0 +1,5 @@
+{
+  "source_dir": "test-data",
+  "backup_dir": "backups",
+  "keep_last": 5
+}
